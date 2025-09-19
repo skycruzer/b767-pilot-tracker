@@ -1,5 +1,5 @@
 const { createClient } = require('@supabase/supabase-js')
-const XLSX = require('xlsx')
+const ExcelJS = require('exceljs')
 require('dotenv').config({ path: '.env.local' })
 
 const supabase = createClient(
@@ -27,9 +27,14 @@ async function addPilotRoles() {
 
     // Read the Excel file to get pilot roles
     console.log('Reading Crew List to get roles...')
-    const wb = XLSX.readFile('C:/Users/user/OneDrive/Desktop/Crew List.xltx')
-    const sheet = wb.Sheets[wb.SheetNames[0]]
-    const data = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null })
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.readFile('C:/Users/user/OneDrive/Desktop/Crew List.xltx')
+    const worksheet = workbook.getWorksheet(1)
+
+    const data = []
+    worksheet.eachRow((row, rowNumber) => {
+      data.push(row.values.slice(1)) // Remove the first empty element
+    })
 
     // Skip first empty row and header row
     const dataRows = data.slice(2)

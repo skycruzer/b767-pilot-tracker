@@ -1,151 +1,121 @@
 import { createServerComponentClient } from '@/lib/supabase/server'
 import { differenceInDays } from 'date-fns'
+import type {
+  DashboardStats,
+  PilotStatisticsResult,
+  ExpiryStatisticsResult,
+  PilotRatioResult,
+  TriTreComplianceResult,
+  ChartData,
+  MonthlyExpiryData,
+  CategoryDistributionData,
+  PilotCheckWithRelations
+} from '@/types'
 
-export async function getDashboardStats() {
+export async function getDashboardStats(): Promise<DashboardStats> {
   const supabase = await createServerComponentClient()
 
-  // Get active pilots count
-  const { data: pilots, error: pilotsError } = await supabase
-    .from('pilots')
-    .select('*', { count: 'exact' })
-    .eq('status', 'active')
+  // Execute all queries in parallel for maximum performance
+  const [
+    { data: pilotStats },
+    { data: expiryStats },
+    { data: fleet },
+    { data: requirements },
+    { data: pilotRatio },
+    { data: triTreCompliance },
+    { data: checks }
+  ] = await Promise.all([
+    // Get aggregated pilot statistics using optimized database function
+    supabase.rpc('get_pilot_statistics'),
 
-  // Get all pilot checks
-  const { data: checks, error: checksError } = await supabase
-    .from('pilot_checks')
-    .select(`
-      *,
-      check_types (
-        code,
-        description,
-        warning_days,
-        critical_days
-      )
-    `)
+    // Get expiry statistics using optimized database function
+    supabase.rpc('get_expiry_statistics'),
 
-  // Get fleet data
-  const { data: fleet, error: fleetError } = await supabase
-    .from('fleet')
-    .select('*', { count: 'exact' })
-    .eq('status', 'active')
+    // Get active fleet count
+    supabase
+      .from('fleet')
+      .select('id')
+      .eq('status', 'active'),
 
-  // Get system requirements
-  const { data: requirements, error: reqError } = await supabase
-    .from('system_requirements')
-    .select('*')
+    // Get system requirements
+    supabase
+      .from('system_requirements')
+      .select('*'),
 
-  // Call stored functions for compliance
-  const { data: pilotRatio } = await supabase
-    .rpc('calculate_pilot_to_hull_ratio')
+    // Call stored functions for compliance in parallel
+    supabase.rpc('calculate_pilot_to_hull_ratio'),
+    supabase.rpc('check_tri_tre_compliance'),
 
-  const { data: triTreCompliance } = await supabase
-    .rpc('check_tri_tre_compliance')
+    // Get minimal check data for additional processing if needed
+    supabase
+      .from('pilot_checks')
+      .select(`
+        expiry_date,
+        check_types (
+          code,
+          description
+        )
+      `)
+      .limit(1000) // Limit to prevent excessive data transfer
+  ])
 
-  // Calculate expiry statistics
-  let expiringIn60Days = 0
-  let expired = 0
-  let upcomingRenewals = 0
-
-  const today = new Date()
-
-  if (checks) {
-    checks.forEach((check) => {
-      const daysUntilExpiry = differenceInDays(new Date(check.expiry_date), today)
-
-      if (daysUntilExpiry < 0) {
-        expired++
-      } else if (daysUntilExpiry <= 60) {
-        expiringIn60Days++
-      }
-
-      if (daysUntilExpiry >= 0 && daysUntilExpiry <= 30) {
-        upcomingRenewals++
-      }
-    })
+  // Extract statistics from database functions - map database field names
+  const pilotData = pilotStats?.[0] || {
+    total_pilots: 0,
+    active_pilots: 0,
+    inactive_pilots: 0,
+    on_leave_pilots: 0,
+    captains: 0,
+    first_officers: 0,
+    tri_count: 0,
+    tre_count: 0
   }
 
-  // Get TRI/TRE counts
-  const { data: triCount } = await supabase
-    .from('pilots')
-    .select('*', { count: 'exact' })
-    .eq('status', 'active')
-    .eq('is_tri', true)
-
-  const { data: treCount } = await supabase
-    .from('pilots')
-    .select('*', { count: 'exact' })
-    .eq('status', 'active')
-    .eq('is_tre', true)
-
-  // Get Captain and First Officer counts
-  const { data: captains } = await supabase
-    .from('pilots')
-    .select('*', { count: 'exact' })
-    .eq('status', 'active')
-    .eq('role', 'CPT')
-
-  const { data: firstOfficers } = await supabase
-    .from('pilots')
-    .select('*', { count: 'exact' })
-    .eq('status', 'active')
-    .eq('role', 'FO')
+  const expiryData = expiryStats?.[0] || {
+    expired_checks: 0,
+    expiring_soon_checks: 0,
+    valid_checks: 0,
+    total_checks: 0
+  }
 
   return {
-    activePilots: pilots?.length || 0,
-    captainCount: captains?.length || 0,
-    firstOfficerCount: firstOfficers?.length || 0,
-    expiringIn60Days,
-    expired,
-    upcomingRenewals,
+    activePilots: Number(pilotData.active_pilots),
+    captainCount: Number(pilotData.captains),
+    firstOfficerCount: Number(pilotData.first_officers),
+    triCount: Number(pilotData.tri_count),
+    treCount: Number(pilotData.tre_count),
+    expired: Number(expiryData.expired_checks),
+    expiringIn60Days: Number(expiryData.expiring_soon_checks),
+    upcomingRenewals: Number(expiryData.valid_checks),
     activeAircraft: fleet?.length || 0,
     pilotRatio: pilotRatio?.[0] || null,
     triTreCompliance: triTreCompliance?.[0] || null,
-    triCount: triCount?.length || 0,
-    treCount: treCount?.length || 0,
-    checks: checks || [],
+    checks: (checks as PilotCheckWithRelations[]) || [],
   }
 }
 
-export async function getExpiryChartData() {
+export async function getExpiryChartData(): Promise<ChartData> {
   const supabase = await createServerComponentClient()
 
-  const { data: checks } = await supabase
-    .from('pilot_checks')
-    .select(`
-      expiry_date,
-      status,
-      check_types (
-        category
-      )
-    `)
+  // Execute both chart data queries in parallel using optimized database functions
+  const [
+    { data: monthlyData },
+    { data: categoryData }
+  ] = await Promise.all([
+    supabase.rpc('get_monthly_expiry_data'),
+    supabase.rpc('get_check_category_distribution')
+  ])
 
-  if (!checks) return { monthlyExpiries: [], categoryDistribution: [] }
+  // Convert database results to chart format
+  const monthlyExpiries: MonthlyExpiryData[] = (monthlyData || []).map(item => ({
+    month: item.month,
+    count: Number(item.expiring_count)
+  }))
 
-  // Group by month
-  const monthlyData: { [key: string]: number } = {}
-  const categoryData: { [key: string]: number } = {}
-
-  checks.forEach((check) => {
-    // Monthly grouping
-    const month = new Date(check.expiry_date).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short'
-    })
-    monthlyData[month] = (monthlyData[month] || 0) + 1
-
-    // Category grouping
-    const category = check.check_types?.category || 'Other'
-    categoryData[category] = (categoryData[category] || 0) + 1
-  })
-
-  // Convert to array format for charts
-  const monthlyExpiries = Object.entries(monthlyData)
-    .sort((a, b) => new Date(a[0]).getTime() - new Date(b[0]).getTime())
-    .slice(0, 12) // Next 12 months
-    .map(([month, count]) => ({ month, count }))
-
-  const categoryDistribution = Object.entries(categoryData)
-    .map(([category, count]) => ({ category, count }))
+  const categoryDistribution: CategoryDistributionData[] = (categoryData || []).map(item => ({
+    category: item.category,
+    count: Number(item.count)
+  }))
 
   return { monthlyExpiries, categoryDistribution }
 }

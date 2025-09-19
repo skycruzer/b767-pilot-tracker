@@ -334,7 +334,7 @@ export default async function PilotProfilePage({
               </CardDescription>
             </CardHeader>
             <CardContent>
-              {pilot.pilot_fleet_assignments?.length > 0 ? (
+              {(pilot.pilot_fleet_assignments?.length ?? 0) > 0 ? (
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -345,7 +345,7 @@ export default async function PilotProfilePage({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {pilot.pilot_fleet_assignments.map((assignment: any) => (
+                    {pilot.pilot_fleet_assignments?.map((assignment: any) => (
                       <TableRow key={assignment.id}>
                         <TableCell className="font-medium">
                           {assignment.fleet?.aircraft_registration}

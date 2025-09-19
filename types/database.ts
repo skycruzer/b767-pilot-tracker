@@ -330,6 +330,47 @@ export type Database = {
         Args: { expiry_date: string }
         Returns: number
       }
+      get_pilot_statistics: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          total_pilots: number
+          active_pilots: number
+          inactive_pilots: number
+          on_leave_pilots: number
+          captains: number
+          first_officers: number
+          tri_count: number
+          tre_count: number
+        }[]
+      }
+      get_expiry_statistics: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          expired_checks: number
+          expiring_soon_checks: number
+          valid_checks: number
+          total_checks: number
+        }[]
+      }
+      get_monthly_expiry_data: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          month: string
+          expiring_count: number
+          categories: string[]
+        }[]
+      }
+      get_check_category_distribution: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          category: string
+          count: number
+        }[]
+      }
+      user_has_admin_role: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
     }
     Enums: {
       [_ in never]: never

@@ -1,6 +1,18 @@
 import { createServerComponentClient } from '@/lib/supabase/server'
+import type {
+  Fleet,
+  FleetWithAssignments,
+  Pilot,
+  PilotFleetAssignment
+} from '@/types'
 
-export async function getFleet() {
+interface FleetSummary extends Fleet {
+  assignedPilots: number
+  primaryPilots: number
+  pilots: Array<Pilot & { is_primary: boolean }>
+}
+
+export async function getFleet(): Promise<FleetSummary[]> {
   const supabase = await createServerComponentClient()
 
   const { data: fleet, error } = await supabase
@@ -28,20 +40,23 @@ export async function getFleet() {
   }
 
   // Process fleet data to include pilot counts
-  return fleet.map(aircraft => ({
+  return (fleet as FleetWithAssignments[]).map(aircraft => ({
     ...aircraft,
     assignedPilots: aircraft.pilot_fleet_assignments?.length || 0,
-    primaryPilots: aircraft.pilot_fleet_assignments?.filter((a: any) =>
-      a.is_primary && a.pilots?.status === 'active'
+    primaryPilots: aircraft.pilot_fleet_assignments?.filter(
+      (assignment: PilotFleetAssignment & { pilots?: Pilot }) =>
+        assignment.is_primary && assignment.pilots?.status === 'active'
     ).length || 0,
-    pilots: aircraft.pilot_fleet_assignments?.map((a: any) => ({
-      ...a.pilots,
-      is_primary: a.is_primary
-    })).filter(Boolean) || []
+    pilots: aircraft.pilot_fleet_assignments?.map(
+      (assignment: PilotFleetAssignment & { pilots?: Pilot }) => ({
+        ...assignment.pilots!,
+        is_primary: assignment.is_primary || false
+      })
+    ).filter(pilot => pilot.id) || []
   }))
 }
 
-export async function getAircraftById(id: string) {
+export async function getAircraftById(id: string): Promise<FleetWithAssignments | null> {
   const supabase = await createServerComponentClient()
 
   const { data: aircraft, error } = await supabase
@@ -61,10 +76,15 @@ export async function getAircraftById(id: string) {
     return null
   }
 
-  return aircraft
+  return aircraft as FleetWithAssignments
 }
 
-export async function getAvailablePilots(aircraftId?: string) {
+interface PilotWithAssignment extends Pilot {
+  pilot_fleet_assignments?: PilotFleetAssignment[]
+  isAssigned?: boolean
+}
+
+export async function getAvailablePilots(aircraftId?: string): Promise<PilotWithAssignment[]> {
   const supabase = await createServerComponentClient()
 
   // Get all active pilots
@@ -83,22 +103,22 @@ export async function getAvailablePilots(aircraftId?: string) {
 
   // If aircraftId provided, mark which pilots are already assigned
   if (aircraftId) {
-    return pilots.map(pilot => ({
+    return (pilots as PilotWithAssignment[]).map(pilot => ({
       ...pilot,
       isAssigned: pilot.pilot_fleet_assignments?.some(
-        (a: any) => a.aircraft_id === aircraftId
+        (assignment: PilotFleetAssignment) => assignment.aircraft_id === aircraftId
       ) || false
     }))
   }
 
-  return pilots
+  return pilots as PilotWithAssignment[]
 }
 
 export async function assignPilotToAircraft(
   pilotId: string,
   aircraftId: string,
   isPrimary: boolean = false
-) {
+): Promise<boolean> {
   const supabase = await createServerComponentClient()
 
   // Check if assignment already exists
@@ -133,7 +153,7 @@ export async function assignPilotToAircraft(
   return true
 }
 
-export async function removePilotFromAircraft(pilotId: string, aircraftId: string) {
+export async function removePilotFromAircraft(pilotId: string, aircraftId: string): Promise<boolean> {
   const supabase = await createServerComponentClient()
 
   const { error } = await supabase

@@ -1,4 +1,4 @@
-const XLSX = require('xlsx')
+const ExcelJS = require('exceljs')
 const path = require('path')
 
 // Create sample pilot data
@@ -50,30 +50,62 @@ const fleetData = [
   { 'Registration': 'A6-ECE', 'Type': 'B767-300', 'Status': 'Active', 'Date Acquired': '2022-02-28' },
 ]
 
-// Create workbooks
-const pilotWorkbook = XLSX.utils.book_new()
-const checksWorkbook = XLSX.utils.book_new()
-const fleetWorkbook = XLSX.utils.book_new()
+// Create workbooks and write files
+async function createSampleFiles() {
+  const outputDir = path.join(__dirname, '..', 'sample-data')
+  const fs = require('fs')
 
-// Add worksheets
-XLSX.utils.book_append_sheet(pilotWorkbook, XLSX.utils.json_to_sheet(pilotData), 'Pilots')
-XLSX.utils.book_append_sheet(checksWorkbook, XLSX.utils.json_to_sheet(checksData), 'Checks')
-XLSX.utils.book_append_sheet(fleetWorkbook, XLSX.utils.json_to_sheet(fleetData), 'Fleet')
+  if (!fs.existsSync(outputDir)) {
+    fs.mkdirSync(outputDir, { recursive: true })
+  }
 
-// Write files
-const outputDir = path.join(__dirname, '..', 'sample-data')
-const fs = require('fs')
+  // Create pilot workbook
+  const pilotWorkbook = new ExcelJS.Workbook()
+  const pilotWorksheet = pilotWorkbook.addWorksheet('Pilots')
 
-if (!fs.existsSync(outputDir)) {
-  fs.mkdirSync(outputDir, { recursive: true })
+  // Add headers
+  const pilotHeaders = Object.keys(pilotData[0])
+  pilotWorksheet.addRow(pilotHeaders)
+
+  // Add data
+  pilotData.forEach(row => {
+    pilotWorksheet.addRow(Object.values(row))
+  })
+
+  await pilotWorkbook.xlsx.writeFile(path.join(outputDir, 'pilots-sample.xlsx'))
+
+  // Create checks workbook
+  const checksWorkbook = new ExcelJS.Workbook()
+  const checksWorksheet = checksWorkbook.addWorksheet('Checks')
+
+  const checksHeaders = Object.keys(checksData[0])
+  checksWorksheet.addRow(checksHeaders)
+
+  checksData.forEach(row => {
+    checksWorksheet.addRow(Object.values(row))
+  })
+
+  await checksWorkbook.xlsx.writeFile(path.join(outputDir, 'checks-sample.xlsx'))
+
+  // Create fleet workbook
+  const fleetWorkbook = new ExcelJS.Workbook()
+  const fleetWorksheet = fleetWorkbook.addWorksheet('Fleet')
+
+  const fleetHeaders = Object.keys(fleetData[0])
+  fleetWorksheet.addRow(fleetHeaders)
+
+  fleetData.forEach(row => {
+    fleetWorksheet.addRow(Object.values(row))
+  })
+
+  await fleetWorkbook.xlsx.writeFile(path.join(outputDir, 'fleet-sample.xlsx'))
+
+  console.log('Sample Excel files created in:', outputDir)
+  console.log('- pilots-sample.xlsx')
+  console.log('- checks-sample.xlsx')
+  console.log('- fleet-sample.xlsx')
+  console.log('\nYou can use these as templates for your actual data.')
 }
 
-XLSX.writeFile(pilotWorkbook, path.join(outputDir, 'pilots-sample.xlsx'))
-XLSX.writeFile(checksWorkbook, path.join(outputDir, 'checks-sample.xlsx'))
-XLSX.writeFile(fleetWorkbook, path.join(outputDir, 'fleet-sample.xlsx'))
-
-console.log('Sample Excel files created in:', outputDir)
-console.log('- pilots-sample.xlsx')
-console.log('- checks-sample.xlsx')
-console.log('- fleet-sample.xlsx')
-console.log('\nYou can use these as templates for your actual data.')
+// Run the function
+createSampleFiles().catch(console.error)

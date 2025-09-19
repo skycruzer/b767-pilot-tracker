@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
+import { UserMenu } from '@/components/auth/user-menu'
 
 const sidebarItems = [
   {
@@ -152,6 +153,10 @@ export function Sidebar() {
               ))}
             </ul>
           </nav>
+          {/* User Menu at bottom */}
+          <div className="border-t border-gray-200 pt-4">
+            <UserMenu />
+          </div>
         </div>
       </div>
 
@@ -223,6 +228,10 @@ export function Sidebar() {
                   ))}
                 </ul>
               </nav>
+              {/* User Menu at bottom for mobile */}
+              <div className="border-t border-gray-200 pt-4">
+                <UserMenu />
+              </div>
             </div>
           </SheetContent>
         </Sheet>

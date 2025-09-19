@@ -1,7 +1,17 @@
 import { createServerComponentClient } from '@/lib/supabase/server'
 import { createClient } from '@/lib/supabase/client'
+import type {
+  PilotSummary,
+  PilotWithRelations,
+  PilotInsert,
+  PilotUpdate,
+  PilotFleetAssignment,
+  Fleet,
+  PilotCheck,
+  CheckType
+} from '@/types'
 
-export async function getPilots() {
+export async function getPilots(): Promise<PilotSummary[]> {
   const supabase = await createServerComponentClient()
 
   const { data: pilots, error } = await supabase
@@ -32,22 +42,27 @@ export async function getPilots() {
   }
 
   // Process pilot data to include summary information
-  return pilots.map(pilot => ({
+  return (pilots as PilotWithRelations[]).map(pilot => ({
     ...pilot,
-    assignedAircraft: pilot.pilot_fleet_assignments?.map((a: any) =>
-      a.fleet?.aircraft_registration
-    ).filter(Boolean).join(', ') || 'Unassigned',
+    assignedAircraft: pilot.pilot_fleet_assignments
+      ?.map((assignment: PilotFleetAssignment & { fleet?: Fleet }) =>
+        assignment.fleet?.aircraft_registration
+      )
+      .filter(Boolean)
+      .join(', ') || 'Unassigned',
     totalChecks: pilot.pilot_checks?.length || 0,
-    expiredChecks: pilot.pilot_checks?.filter((c: any) =>
-      c.status === 'expired'
-    ).length || 0,
-    expiringChecks: pilot.pilot_checks?.filter((c: any) =>
-      c.status === 'expiring_soon'
-    ).length || 0,
+    expiredChecks: pilot.pilot_checks
+      ?.filter((check: PilotCheck & { check_types?: CheckType }) =>
+        check.status === 'expired'
+      ).length || 0,
+    expiringChecks: pilot.pilot_checks
+      ?.filter((check: PilotCheck & { check_types?: CheckType }) =>
+        check.status === 'expiring_soon'
+      ).length || 0,
   }))
 }
 
-export async function getPilotById(id: string) {
+export async function getPilotById(id: string): Promise<PilotWithRelations | null> {
   const supabase = await createServerComponentClient()
 
   const { data: pilot, error } = await supabase
@@ -71,10 +86,10 @@ export async function getPilotById(id: string) {
     return null
   }
 
-  return pilot
+  return pilot as PilotWithRelations
 }
 
-export async function createPilot(data: any) {
+export async function createPilot(data: PilotInsert) {
   const supabase = createClient()
 
   const { data: pilot, error } = await supabase
@@ -90,7 +105,7 @@ export async function createPilot(data: any) {
   return pilot
 }
 
-export async function updatePilot(id: string, data: any) {
+export async function updatePilot(id: string, data: PilotUpdate) {
   const supabase = createClient()
 
   const { data: pilot, error } = await supabase
@@ -107,7 +122,7 @@ export async function updatePilot(id: string, data: any) {
   return pilot
 }
 
-export async function deletePilot(id: string) {
+export async function deletePilot(id: string): Promise<boolean> {
   const supabase = createClient()
 
   const { error } = await supabase
